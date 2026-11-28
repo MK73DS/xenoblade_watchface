@@ -183,6 +183,35 @@ static BatteryChargeState s_previous_charge_state;
 /// FUNCTIONS
 //////////////////////////////////////////////////////////////
 
+// Utility function that writes a number into a buffer, in order to avoid the use of snprintf which is slow
+// we assume that the dest is large enough to accomodate the decimal representation of num !
+static int format_number(char * dest, const int32_t number) {
+  int32_t num = number;
+  if (num < 0) {
+    *dest++ = '-';
+    num *= -1;
+  }
+  
+  // We will get the digits in reverse, so we write them into a temporary buffer
+  char buff[10]; //2^31 is 10 digits long
+  int n = 0; // will be the number of digits
+  do {
+    buff[n++] = (char) ('0' + num % 10);
+    num /= 10;
+  } while (num > 0);
+
+  // We reverse the buffer into dest
+  for (int i=n-1; i>=0; i--) {
+    *dest++ = buff[i];
+  }
+
+  // null terminate
+  *dest++ = '\0';
+  
+  // return the written number of digits
+  return n + (number < 0);
+}
+
 // Utility function, works like memcpy (got inspired by memcpy source code)
 static inline void copy_with_transparency(void * restrict dest, const void *restrict src, size_t size) {
   char *d = dest;
@@ -348,9 +377,10 @@ static void update_calendar_text(const struct tm * tick_time, const bool force) 
   if (force || (tick_time->tm_min == 0 && tick_time->tm_hour == 0)) {
     //strftime(s_calendar_text, sizeof(s_calendar_text), "%a %e %h %Y", tick_time);
     char* text_ptr = s_calendar_text;
-    text_ptr += strftime(text_ptr, 7, "%a ", tick_time);		// Day name
-    text_ptr += snprintf(text_ptr, 4, "%d ", tick_time->tm_mday);	// Day number
-    text_ptr += strftime(text_ptr, 11, "%h %Y", tick_time);		// Month + year
+    text_ptr += strftime(text_ptr, 7, "%a ", tick_time);	// Day name
+    text_ptr += format_number(text_ptr, tick_time->tm_mday);	// Day number
+    *text_ptr++ = ' ';
+    text_ptr += strftime(text_ptr, 11, "%h %Y", tick_time);	// Month + year
   }
 }
 
@@ -378,7 +408,13 @@ static void seconds_to_HM_format(char* buffer, const int buffer_size, const Heal
   if (seconds != 0) {
     const unsigned int H = (seconds / 3600) % 24;
     const unsigned int M = (seconds / 60) % 60;
-    snprintf(buffer, buffer_size, "%u:%02u", H, M);
+    //snprintf(buffer, buffer_size, "%u:%02u", H, M);
+    *buffer++ = (char) ('0' + H/10);
+    *buffer++ = (char) ('0' + H%10);
+    *buffer++ = ':';
+    *buffer++ = (char) ('0' + M/10);
+    *buffer++ = (char) ('0' + M%10);
+    *buffer = '\0';
   } else {
     memcpy(buffer, "--:--", 6);
   }
@@ -390,7 +426,8 @@ static void update_health_metrics() {
   // Calories
   const HealthValue active_calories = health_service_sum_today(HealthMetricActiveKCalories);
   const HealthValue resting_calories = health_service_sum_today(HealthMetricRestingKCalories);
-  snprintf(s_art_texts[AL_CALORIES], 6, "%li", active_calories + resting_calories);
+  //snprintf(s_art_texts[AL_CALORIES], 6, "%li", active_calories + resting_calories);
+  format_number(s_art_texts[AL_CALORIES], active_calories + resting_calories);
 
   // Heart rate
   // When the last good known value is too old, it returns 0
@@ -408,12 +445,14 @@ static void update_health_metrics() {
   if (bpm == 0) {
     memcpy(s_art_texts[AL_HEART], "--", 3);
   } else {
-    snprintf(s_art_texts[AL_HEART], 6, "%li", bpm);
+    //snprintf(s_art_texts[AL_HEART], 6, "%li", bpm);
+    format_number(s_art_texts[AL_HEART], bpm);
   }
 
   // Steps
   const HealthValue steps = health_service_sum_today(HealthMetricStepCount);
-  snprintf(s_art_texts[AL_STEPS], 6, "%li", steps);
+  //snprintf(s_art_texts[AL_STEPS], 6, "%li", steps);
+  format_number(s_art_texts[AL_STEPS], steps);
 
   // Sleep
   const HealthValue sleep = health_service_sum_today(HealthMetricSleepSeconds);
@@ -427,7 +466,11 @@ static void update_health_metrics() {
 // Update the text for the battery metric
 static void update_battery_metrics() {
   // TODO do something when the battery is charging and/or plugged?
-  snprintf(s_art_texts[AL_BATTERY], 6, "%u%%", s_previous_charge_state.charge_percent);
+  //snprintf(s_art_texts[AL_BATTERY], 6, "%u%%", s_previous_charge_state.charge_percent);
+  char* buffer = s_art_texts[AL_BATTERY];
+  buffer += format_number(buffer, s_previous_charge_state.charge_percent);
+  *buffer++ = '%';
+  *buffer = '\0';
 }
 
 // Draw the health metrics, including the battery
