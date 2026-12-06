@@ -7,6 +7,11 @@
 // default locale, will be requested from the phone on init
 static char s_locale[6] = "en_US";
 
+// Look up tables for 12h/24h time formats
+static int s_12h[24] = {12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+static int s_24h[24] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23};
+static int *s_time_format;
+
 // dimensions of the Pebble Time 2 screen
 // they are not const because they may vary (eg. timeline peek)
 static int s_screen_w = 200;
@@ -329,8 +334,9 @@ static void contour_text(GRect rect, uint8_t * restrict fb, const uint8_t color)
 
 // Function that updates the digits of the time
 static void update_time_digits(const struct tm * tick_time) {
-  s_time_bitmaps[0] = s_digits_bitmap[tick_time->tm_hour/10];
-  s_time_bitmaps[1] = s_digits_bitmap[tick_time->tm_hour%10];
+  // s_time_format returns the 12h-style or 24h-style number of hours
+  s_time_bitmaps[0] = s_digits_bitmap[s_time_format[tick_time->tm_hour]/10];
+  s_time_bitmaps[1] = s_digits_bitmap[s_time_format[tick_time->tm_hour]%10];
   s_time_bitmaps[2] = s_digits_bitmap[tick_time->tm_min/10];
   s_time_bitmaps[3] = s_digits_bitmap[tick_time->tm_min%10];
 
@@ -879,6 +885,9 @@ static void init() {
   // Get the watch's locale
   memcpy(s_locale, i18n_get_system_locale(), 6);
   setlocale(LC_ALL, s_locale);
+
+  // Get hour format (12h ou 24h) and set the according look up table
+  s_time_format = clock_is_24h_style() ? s_24h : s_12h;
 
   // Create the main window
   s_main_window = window_create();
